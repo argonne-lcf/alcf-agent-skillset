@@ -101,7 +101,7 @@ time.sleep(5)   # let output files settle before reading
 
 ## Common Pitfalls
 
-- Exceeding the debug queue's per-user job limit gets the submission rejected. On Aurora this happens on a second *queued* job: you can queue one job while another runs. A job held by `-W depend` counts as queued, so a dependency chain must be submitted one link at a time.
+- Exceeding the debug queue's per-user job limit gets the submission rejected. In Aurora's `debug` queue (and `debug-scaling`, which has the same limit), the rejection comes on a second *queued* job: you can queue one job while another runs. In these queues a job held by `-W depend` counts as queued, so a dependency chain must be submitted one link at a time. Other queues have different limits; check them with `qstat -Qf <queue>`.
 - Polling `qstat` in a tight loop overloads the shared scheduler. Poll every 5 minutes and watch output files in between.
 - Running GPU builds on login nodes — fails (no GPUs), wastes time.
 - Writing large files to home directory — hits 50 GB quota.

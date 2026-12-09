@@ -104,8 +104,6 @@ Expected output (2026-12):
 - Node failures are frequent — always implement checkpointing.
 - Applications dynamically loading libraries from Lustre at scale may trigger node crashes.
 - If `qsub` fails with `would exceed queue generic's per-user limit of jobs in 'Q' state`, you already have a queued or held job in that queue. Wait until that job is running before you submit the next one.
-- If a batch script that loops over a list of tasks runs only the first task and then exits cleanly, `mpiexec` has consumed the list. `mpiexec` forwards stdin to rank 0, so in a loop like `while read t; do mpiexec ...; done < list`, the first launch reads the rest of the list. Read the list on another file descriptor (`while read -r t <&3; do ...; done 3< list`) and run each launch with `< /dev/null`.
-
 ## See Also
 
 - `../containers/` — Container skills for Aurora
