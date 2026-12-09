@@ -35,8 +35,15 @@ None — load this skill first in any ALCF interaction.
 ### Job Submission Courtesy
 
 - Check queue status before submitting: `qstat -u $USER`
-- Debug queue allows only 1 job per user at a time (both Aurora and Polaris).
+- Debug queues are limited to very few jobs per user. On Aurora, `debug` and `debug-scaling` allow 1 running plus 1 queued job per user, and a job held on a dependency counts as queued. Check the limits on any system with `qstat -Qf <queue>`.
 - Do not submit more than a reasonable number of jobs without reviewing queue status.
+- Bundle many short runs (parameter sweeps, test matrices) into one job that runs them in sequence, rather than submitting one job per run.
+
+### Monitoring Submitted Jobs
+
+- Query the scheduler (`qstat`, or the IRI status endpoint) **at most once every 5 minutes** per job. Every query loads the shared PBS server, and job state rarely changes faster than that.
+- Between queries, follow progress through the job's own output files on the shared filesystem (logs, per-task summary files). Reading them costs the scheduler nothing.
+- Poll from a single loop that sleeps between checks and exits when the job leaves the queue. Do not issue repeated one-off `qstat` calls.
 - When using IRI API: wait at least 30 seconds between sequential debug queue submissions.
 - Add `time.sleep(3)` between IRI write-script and run jobs for filesystem sync.
 
@@ -68,6 +75,10 @@ qstat -u $USER
 # Interactive session instead of running on login node
 qsub -I -A myproject -q debug -l select=1 -l walltime=01:00:00 -l filesystems=home
 
+# Wait for a job to finish, checking the scheduler every 5 minutes
+JOBID=1234567
+while qstat $JOBID >/dev/null 2>&1; do sleep 300; done
+
 # Check filesystem quota
 lfs quota -u $USER /home
 
@@ -90,7 +101,8 @@ time.sleep(5)   # let output files settle before reading
 
 ## Common Pitfalls
 
-- Submitting to debug queue before previous job completes — job rejected.
+- Exceeding the debug queue's per-user job limit gets the submission rejected. In Aurora's `debug` queue (and `debug-scaling`, which has the same limit), the rejection comes on a second *queued* job: you can queue one job while another runs. In these queues a job held by `-W depend` counts as queued, so a dependency chain must be submitted one link at a time. Other queues have different limits; check them with `qstat -Qf <queue>`.
+- Polling `qstat` in a tight loop overloads the shared scheduler. Poll every 5 minutes and watch output files in between.
 - Running GPU builds on login nodes — fails (no GPUs), wastes time.
 - Writing large files to home directory — hits 50 GB quota.
 - Not checking stderr — missing critical error information.
