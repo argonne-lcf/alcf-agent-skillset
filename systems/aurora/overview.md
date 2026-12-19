@@ -47,11 +47,12 @@ System overview for agents planning work on Aurora. Provides hardware specs, que
 
 | Queue | Nodes | Walltime | Notes |
 |-------|-------|----------|-------|
-| debug | 1-2 | 5min-1hr | Per user: max 1 running + 1 queued. Max 64 nodes in use across all users. Non-exclusive nodes |
-| debug-scaling | 1-256 | 5min-1hr | Per user: max 1 running + 1 queued |
-| prod (routes to small/medium/large) | 256-10,624 | 5min-24hr | small: 256-1024/12h, medium: 1025-1919/18h, large: 1920-10624/24h |
+| debug | 1-2 | 5min-1hr | Per user: max 1 job running, accruing, or queued. Max 64 nodes in use across all users. Non-exclusive nodes |
+| debug-scaling | 2-256 | 5min-1hr | Per user: max 1 job running, accruing, or queued |
+| prod (routes to small/medium/large) | 256-10,624 | 5min-24hr | small: 256-1024/12h, medium: 1025-1999/18h, large: 2000-10624/24h |
 | capacity | 1-16 | 5min-7d | Per user: max 2 running, max 5 queued. Max 512 nodes in use across all users |
 
+- 10,624 is the theoretical maximum node count. The stable maximum may vary; see `pbsnodes` and `pbs-tui` for the current node count.
 - Global queue limits: 10 jobs running/accruing per project, 100 queued.
 - Limits change over time; the live scheduler is authoritative. Read a queue's limits with `qstat -Qf <queue>` (see Examples). In the output, `[u:...]` is per user, `[p:...]` per project and `[o:PBS_ALL=...]` queue-wide. `max_run` limits running jobs, while `max_queued` and `queued_jobs_threshold` limit queued jobs. `max_run_res.nodect` caps the nodes in use.
 - In `debug` and `debug-scaling`, a job held on a dependency (`qsub -W depend=...`, state `H`) counts as queued. You therefore cannot queue a chain of dependent jobs up front. Submit each job only once the previous one has started running.
