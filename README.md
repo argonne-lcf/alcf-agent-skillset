@@ -119,6 +119,7 @@ alcf-agent-skillset/
   containers/             -- container build and run skills
   globus/                 -- Globus Compute and data-transfer skills
   iri/                    -- Integrated Research Infrastructure skills
+  jobs/                   -- Basic PBS query and submission skills
   remote-bash/            -- Globus Compute bash wrapper and its skill
   software/               -- modules, frameworks, and authentication skills
   systems/                -- Aurora, Polaris, and Crux system guidance
