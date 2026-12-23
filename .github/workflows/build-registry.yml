@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-registry:
     runs-on: ubuntu-latest
@@ -14,9 +17,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run registry builder
-        run: python scripts/build_registry.py
-      - name: Check for uncommitted changes
-        run: |
-          git diff -I '^generated:' --exit-code skills.yaml INDEX.md || \
-          (echo "Registry out of date. Run: python scripts/build_registry.py" && exit 1)
+      - name: Run unit and repository contract tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate skills and registry freshness
+        run: python scripts/build_registry.py --check

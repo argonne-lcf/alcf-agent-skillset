@@ -16,7 +16,7 @@ Usage:
 import argparse
 import re
 import sys
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -35,10 +35,18 @@ VALID_CATEGORIES = sorted([
     "systems",
 ])
 
+VALID_SYSTEMS = {"aurora", "polaris", "crux", "all"}
+
 REQUIRED_FIELDS = ["title", "category", "systems", "tags", "description", "last_verified"]
+REQUIRED_SECTIONS = ("Purpose", "Prerequisites", "Key Facts", "Examples", "Common Pitfalls", "See Also")
+TAG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 SKIP_DIRS = {"scripts", ".github", ".git", "docs", "__pycache__"}
 SKIP_FILES = {"README.md", "CONTRIBUTING.md", "SKILL_TEMPLATE.md", "DESIGN_PLAN.md", "INDEX.md"}
+
+
+class ValidationError(ValueError):
+    """Raised when a skill cannot be included in a trustworthy registry."""
 
 # ---------------------------------------------------------------------------
 # Frontmatter parsing (stdlib only — no PyYAML)
@@ -166,9 +174,76 @@ def parse_frontmatter(raw: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def strip_fenced_code(text: str) -> str:
+    """Remove fenced examples before validating document structure and links."""
+    lines = []
+    fence = None
+    for line in text.splitlines():
+        match = re.match(r"^[ ]{0,3}(`{3,}|~{3,})", line)
+        if fence is None:
+            if match:
+                marker = match.group(1)
+                fence = (marker[0], len(marker))
+                continue
+            lines.append(line)
+            continue
+
+        char, minimum_length = fence
+        if re.match(rf"^[ ]{{0,3}}{re.escape(char)}{{{minimum_length},}}[ \t]*$", line):
+            fence = None
+    return "\n".join(lines)
+
+
+def validate_skill_links(root: Path, md_file: Path, text: str) -> None:
+    """Reject relative Markdown/code references that do not resolve in the repo."""
+    root = root.resolve()
+    targets = [(match.group(1).strip(), False) for match in re.finditer(r"(?<!!)\[[^\]]*\]\(([^)]*)\)", text)]
+    for match in re.finditer(r"`([^`\n]+)`", text):
+        value = match.group(1).strip()
+        if value.endswith(".md") or (value.endswith("/") and value.startswith(("./", "../"))):
+            targets.append((value, True))
+
+    broken = []
+    for raw_target, allow_root_fallback in targets:
+        if not raw_target:
+            broken.append("<empty>")
+            continue
+        if raw_target.startswith("<") and raw_target.endswith(">"):
+            target = raw_target[1:-1]
+        else:
+            target = raw_target.split()[0]
+        target = target.split("#", 1)[0]
+        if (
+            not target
+            or any(token in target for token in ("<", ">"))
+            or target.startswith(("http://", "https://", "mailto:", "/", "~/"))
+        ):
+            continue
+
+        candidates = [(md_file.parent / target).resolve()]
+        if allow_root_fallback:
+            candidates.append((root / target).resolve())
+        inside = []
+        for candidate in candidates:
+            try:
+                candidate.relative_to(root)
+                inside.append(candidate)
+            except ValueError:
+                pass
+        if not inside:
+            broken.append(f"{target} (escapes repository)")
+        elif not any(candidate.exists() for candidate in inside):
+            broken.append(target)
+
+    if broken:
+        rel = md_file.relative_to(root)
+        raise ValidationError(f"{rel} — broken relative link(s): {', '.join(sorted(set(broken)))}")
+
+
 def discover_skills(root: Path) -> list[tuple[Path, dict]]:
     """Walk root for .md files, parse frontmatter, return list of (path, metadata)."""
     skills = []
+    titles = {}
     for md_file in sorted(root.rglob("*.md")):
         rel = md_file.relative_to(root)
 
@@ -190,25 +265,62 @@ def discover_skills(root: Path) -> list[tuple[Path, dict]]:
         # Validate required fields
         missing = [f for f in REQUIRED_FIELDS if f not in meta or meta[f] == "" or meta[f] == []]
         if missing:
-            print(
-                f"WARNING: {rel} — missing required fields: {', '.join(missing)}",
-                file=sys.stderr,
+            raise ValidationError(
+                f"{rel} — missing required fields: {', '.join(missing)}"
             )
-            continue
+
+        validation_text = strip_fenced_code(text)
+        section_matches = [
+            (section, re.search(rf"^## {re.escape(section)}\s*$", validation_text, re.MULTILINE))
+            for section in REQUIRED_SECTIONS
+        ]
+        missing_sections = [section for section, match in section_matches if match is None]
+        if missing_sections:
+            raise ValidationError(
+                f"{rel} — missing required sections: {', '.join(missing_sections)}"
+            )
+
+        section_positions = []
+        for _, match in section_matches:
+            if match is not None:
+                section_positions.append(match.start())
+        if section_positions != sorted(section_positions):
+            raise ValidationError(f"{rel} — required sections are out of order")
+
+        validate_skill_links(root, md_file, validation_text)
 
         # Validate category
         if meta["category"] not in VALID_CATEGORIES:
-            print(
-                f"WARNING: {rel} — invalid category '{meta['category']}' "
-                f"(valid: {', '.join(VALID_CATEGORIES)})",
-                file=sys.stderr,
+            raise ValidationError(
+                f"{rel} — invalid category '{meta['category']}' "
+                f"(valid: {', '.join(VALID_CATEGORIES)})"
             )
-            continue
 
-        # Normalize list fields (in case they were parsed as strings)
+        # Validate list fields before using them for filtering or output.
         for list_field in ("systems", "tags"):
-            if isinstance(meta[list_field], str):
-                meta[list_field] = [s.strip() for s in meta[list_field].split(",") if s.strip()]
+            if not isinstance(meta[list_field], list):
+                raise ValidationError(f"{rel} — {list_field} must be a list")
+
+        invalid_systems = sorted(set(meta["systems"]) - VALID_SYSTEMS)
+        if invalid_systems:
+            raise ValidationError(
+                f"{rel} — invalid systems: {', '.join(invalid_systems)} "
+                f"(valid: {', '.join(sorted(VALID_SYSTEMS))})"
+            )
+
+        invalid_tags = [tag for tag in meta["tags"] if not TAG_PATTERN.fullmatch(tag)]
+        if invalid_tags:
+            raise ValidationError(
+                f"{rel} — invalid tags (use lowercase, hyphenated terms): "
+                f"{', '.join(invalid_tags)}"
+            )
+
+        title_key = meta["title"].casefold()
+        if title_key in titles:
+            raise ValidationError(
+                f"{rel} — duplicate title {meta['title']!r}; already used by {titles[title_key]}"
+            )
+        titles[title_key] = rel
 
         meta["path"] = str(rel)
         skills.append((rel, meta))
@@ -216,9 +328,12 @@ def discover_skills(root: Path) -> list[tuple[Path, dict]]:
     return skills
 
 
-def check_staleness(skills: list[tuple[Path, dict]], warn_days: int) -> None:
-    """Set stale flag and emit warnings for skills older than warn_days."""
-    today = date.today()
+def check_staleness(
+    skills: list[tuple[Path, dict]], warn_days: int, today: date | None = None
+) -> None:
+    """Validate verification dates and warn about skills older than warn_days."""
+    if today is None:
+        today = datetime.now(timezone.utc).date()
     for rel, meta in skills:
         lv = meta.get("last_verified", "")
         try:
@@ -228,28 +343,25 @@ def check_staleness(skills: list[tuple[Path, dict]], warn_days: int) -> None:
             elif re.match(r"^\d{4}-\d{2}-\d{2}$", lv):
                 verified_date = datetime.strptime(lv, "%Y-%m-%d").date()
             else:
-                meta["stale"] = True
-                print(
-                    f"WARNING: {rel} — unparseable last_verified '{lv}'",
-                    file=sys.stderr,
+                raise ValidationError(
+                    f"{rel} — unparseable last_verified '{lv}'; use YYYY-MM or YYYY-MM-DD"
                 )
-                continue
+
+            if verified_date > today:
+                raise ValidationError(f"{rel} — last_verified '{lv}' is in the future")
 
             delta = (today - verified_date).days
             if delta > warn_days:
-                meta["stale"] = True
                 print(
                     f"WARNING: {rel} last verified {lv}, may be outdated.",
                     file=sys.stderr,
                 )
-            else:
-                meta["stale"] = False
+        except ValidationError:
+            raise
         except ValueError:
-            meta["stale"] = True
-            print(
-                f"WARNING: {rel} — unparseable last_verified '{lv}'",
-                file=sys.stderr,
-            )
+            raise ValidationError(
+                f"{rel} — unparseable last_verified '{lv}'; use YYYY-MM or YYYY-MM-DD"
+            ) from None
 
 
 def sort_skills(skills: list[tuple[Path, dict]]) -> list[tuple[Path, dict]]:
@@ -276,14 +388,11 @@ def _yaml_escape(s: str) -> str:
     return f'"{s}"'
 
 
-def write_skills_yaml(skills: list[tuple[Path, dict]], output: Path) -> None:
-    """Write skills.yaml to output path."""
-    now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-
+def render_skills_yaml(skills: list[tuple[Path, dict]]) -> str:
+    """Render the deterministic machine-readable registry."""
     lines = [
         "# Auto-generated by scripts/build_registry.py \u2014 do not edit by hand.",
         "# Regenerate with: python scripts/build_registry.py",
-        f'generated: "{now}"',
         f"skill_count: {len(skills)}",
     ]
 
@@ -311,25 +420,23 @@ def write_skills_yaml(skills: list[tuple[Path, dict]], output: Path) -> None:
             if desc_line:
                 lines.append(indent + desc_line)
             lines.append(f'    last_verified: "{meta["last_verified"]}"')
-            lines.append(f"    stale: {'true' if meta.get('stale') else 'false'}")
             if meta.get("alcf_docs_url"):
                 lines.append(f'    alcf_docs_url: "{meta["alcf_docs_url"]}"')
     else:
         lines.append("skills: []")
 
-    output.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines) + "\n"
 
 
-def write_index_md(skills: list[tuple[Path, dict]], output: Path) -> None:
-    """Write INDEX.md to output path."""
-    now = datetime.now().strftime("%Y-%m-%d")
+def render_index_md(skills: list[tuple[Path, dict]]) -> str:
+    """Render the deterministic human-readable index."""
     categories = sorted(set(m["category"] for _, m in skills))
 
     lines = [
         "# ALCF Agent Skills Index",
         "",
         f"> Auto-generated by `scripts/build_registry.py` \u2014 do not edit by hand.",
-        f"> Last built: {now} | Skills: {len(skills)} | Categories: {len(categories)}",
+        f"> Skills: {len(skills)} | Categories: {len(categories)}",
         "",
         "---",
         "",
@@ -362,10 +469,7 @@ def write_index_md(skills: list[tuple[Path, dict]], output: Path) -> None:
             lines.append("|-------|---------|------|-------------|---------------|")
             for rel, meta in cat_skills:
                 title = meta["title"]
-                if meta.get("stale"):
-                    title_cell = f"\u26a0\ufe0f [{title}]({meta['path']})"
-                else:
-                    title_cell = f"[{title}]({meta['path']})"
+                title_cell = f"[{title}]({meta['path']})"
                 systems_cell = ", ".join(meta["systems"])
                 tags_cell = ", ".join(meta["tags"])
                 desc = meta.get("description", "").strip()
@@ -376,7 +480,7 @@ def write_index_md(skills: list[tuple[Path, dict]], output: Path) -> None:
                 lines.append(f"| {title_cell} | {systems_cell} | {tags_cell} | {desc_cell} | {lv_cell} |")
             lines.append("")
 
-    output.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -384,7 +488,7 @@ def write_index_md(skills: list[tuple[Path, dict]], output: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(
         description="Build the ALCF Agent Skills registry from skill file frontmatter."
     )
@@ -400,6 +504,11 @@ def main() -> None:
         default=180,
         help="Number of days before a skill is considered stale (default: 180).",
     )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate skills and check generated files without writing them.",
+    )
     args = parser.parse_args()
 
     if args.root:
@@ -413,10 +522,12 @@ def main() -> None:
         sys.exit(1)
 
     # Discover and validate skills
-    skills = discover_skills(root)
-
-    # Check staleness
-    check_staleness(skills, args.warn_stale_days)
+    try:
+        skills = discover_skills(root)
+        check_staleness(skills, args.warn_stale_days)
+    except ValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     # Sort
     skills = sort_skills(skills)
@@ -424,13 +535,35 @@ def main() -> None:
     # Count categories
     categories = sorted(set(m["category"] for _, m in skills))
 
-    # Write outputs
-    write_skills_yaml(skills, root / "skills.yaml")
-    write_index_md(skills, root / "INDEX.md")
+    outputs = {
+        "skills.yaml": render_skills_yaml(skills),
+        "INDEX.md": render_index_md(skills),
+    }
+
+    if args.check:
+        outdated = [
+            name
+            for name, expected in outputs.items()
+            if not (root / name).is_file()
+            or (root / name).read_text(encoding="utf-8") != expected
+        ]
+        if outdated:
+            print(
+                f"ERROR: Registry out of date: {', '.join(outdated)}. "
+                "Run python scripts/build_registry.py and commit the results.",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Registry is up to date: {len(skills)} skills across {len(categories)} categories.")
+        return 0
+
+    for name, content in outputs.items():
+        (root / name).write_text(content, encoding="utf-8")
 
     # Summary
     print(f"Built registry: {len(skills)} skills across {len(categories)} categories.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

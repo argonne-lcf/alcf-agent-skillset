@@ -47,15 +47,15 @@ System overview for agents planning work on Aurora. Provides hardware specs, que
 
 | Queue | Nodes | Walltime | Notes |
 |-------|-------|----------|-------|
-| debug | 1-2 | 5min-1hr | Per user: max 1 job running, accruing, or queued. Max 64 nodes in use across all users. Non-exclusive nodes |
-| debug-scaling | 2-256 | 5min-1hr | Per user: max 1 job running, accruing, or queued |
+| debug | 1-2 | 5min-1hr | Max 1 job running/accruing/queued per user. Max 64 nodes in use across all users. Non-exclusive nodes |
+| debug-scaling | 2-256 | 5min-1hr | Max 1 job running/accruing/queued per user |
 | prod (routes to small/medium/large) | 256-10,624 | 5min-24hr | small: 256-1024/12h, medium: 1025-1999/18h, large: 2000-10624/24h |
-| capacity | 1-16 | 5min-7d | Per user: max 2 running, max 5 queued. Max 512 nodes in use across all users |
+| capacity | 1-16 | 5min-7d | Max 512 nodes across all jobs; max 5 jobs queued or running and 2 running per user |
 
 - 10,624 is the theoretical maximum node count. The stable maximum may vary; see `pbsnodes` and `pbs-tui` for the current node count.
 - Global queue limits: 10 jobs running/accruing per project, 100 queued.
 - Limits change over time; the live scheduler is authoritative. Read a queue's limits with `qstat -Qf <queue>` (see Examples). In the output, `[u:...]` is per user, `[p:...]` per project and `[o:PBS_ALL=...]` queue-wide. `max_run` limits running jobs, while `max_queued` and `queued_jobs_threshold` limit queued jobs. `max_run_res.nodect` caps the nodes in use.
-- In `debug` and `debug-scaling`, a job held on a dependency (`qsub -W depend=...`, state `H`) counts as queued. You therefore cannot queue a chain of dependent jobs up front. Submit each job only once the previous one has started running.
+- In `debug` and `debug-scaling`, the per-user limit covers running, accruing, and queued jobs. A job held on a dependency (`qsub -W depend=...`, state `H`) counts toward that limit. Do not submit a dependency chain up front; submit the next job only after the previous one leaves the queue.
 - Prefer one job that runs many short tasks in sequence over one job per task. A single 1-hour debug job runs far more work than a chain of jobs that each have to clear the queue.
 - Job submission requires filesystem flag: `-l filesystems=flare` or `-l filesystems=daos_user`.
 - Do NOT submit jobs from `/soft/modulefiles` — jobs will terminate abruptly.
@@ -85,16 +85,8 @@ qstat -u $USER
 qstat -Qf debug | grep -E "resources_(min|max)\.(nodect|walltime)|max_run|max_queued|queued_jobs_threshold"
 ```
 
-Expected output (2026-12):
-```
-    resources_max.nodect = 2
-    resources_max.walltime = 01:00:00
-    resources_min.nodect = 1
-    resources_min.walltime = 00:05:00
-    max_run = [u:PBS_GENERIC=1]
-    max_run_res.nodect = [o:PBS_ALL=64]
-    queued_jobs_threshold = [u:PBS_GENERIC=1]
-```
+The live scheduler output is authoritative; fields and limits can change during
+maintenance or policy updates.
 
 ## Common Pitfalls
 
@@ -104,9 +96,8 @@ Expected output (2026-12):
 - DAOS is NOT stable for long-term storage — can crash on large jobs with data loss.
 - Node failures are frequent — always implement checkpointing.
 - Applications dynamically loading libraries from Lustre at scale may trigger node crashes.
-- If `qsub` fails with `would exceed queue generic's per-user limit of jobs in 'Q' state`, you already have a queued or held job in that queue. Wait until that job is running before you submit the next one.
+- If `qsub` fails with a per-user queue-limit error, inspect `qstat -u $USER` and `qstat -Qf <queue>`. Wait until the existing job leaves the queue before submitting another debug job.
 ## See Also
 
-- `../containers/` — Container skills for Aurora
 - https://docs.alcf.anl.gov/aurora/getting-started/ — Official Aurora documentation
 - https://docs.alcf.anl.gov/aurora/running-jobs-aurora/ — Aurora job submission details

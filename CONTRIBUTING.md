@@ -1,140 +1,146 @@
 # Contributing to ALCF Agent Skills
 
-Thank you for contributing to the ALCF agent skills library. This guide covers everything
-you need to know to add a new skill or update an existing one.
-
----
+Thank you for contributing to the ALCF agent skills library. This guide defines
+the contract enforced by `scripts/build_registry.py` and the repository tests.
 
 ## Quick Start
 
-1. Copy `SKILL_TEMPLATE.md` to the appropriate category directory (e.g., `jobs/my-new-skill.md`).
-2. Fill in all frontmatter fields and body sections.
-3. Install the pre-commit hook (see below).
-4. Run `python scripts/build_registry.py` to regenerate the registry.
-5. Verify your skill appears in `skills.yaml` and `INDEX.md`.
-6. Open a pull request.
+1. Copy `SKILL_TEMPLATE.md` to the appropriate category directory.
+2. Fill in every required frontmatter field and body section.
+3. Use placeholders for accounts, usernames, project paths, and other
+   user-specific values.
+4. Run the tests, rebuild the registry, and verify freshness:
 
----
+   ```bash
+   python -m unittest discover -s tests -v
+   python scripts/build_registry.py
+   python scripts/build_registry.py --check
+   ```
+
+5. Review the generated diff and open a pull request.
+
+Python 3.10 or newer is required. The builder and tests use only the standard
+library.
 
 ## Frontmatter Requirements
 
-Every skill file must begin with a YAML frontmatter block enclosed in `---` delimiters.
-All fields are required unless marked optional.
+Every skill file must begin with a YAML frontmatter block enclosed in `---`
+delimiters. All fields below are required unless marked optional.
 
-| Field | Type | Description |
+| Field | Type | Requirement |
 |-------|------|-------------|
-| `title` | string | Title-cased, concise, unique across the repo. |
-| `category` | string | Exactly one of the nine valid values listed below. |
-| `systems` | list | Which ALCF systems this skill applies to. |
+| `title` | string | Concise and unique across the repository, compared case-insensitively. |
+| `category` | string | Exactly one of the nine values below. |
+| `systems` | list | One or more valid system identifiers below. |
 | `tags` | list | Lowercase, hyphenated keywords for agent filtering. |
-| `description` | string | One to two sentences written for an agent. Should answer: "should I load this skill right now?" |
-| `last_verified` | string | `YYYY-MM` date of last manual verification. |
-| `alcf_docs_url` | string | (Optional) Link to canonical ALCF documentation. |
+| `description` | string | One or two sentences answering "should I load this skill now?" |
+| `last_verified` | string | `YYYY-MM` or `YYYY-MM-DD`; cannot be malformed or in the future. |
+| `alcf_docs_url` | string | Optional link to canonical ALCF documentation. |
 
 ### Valid `category` values
 
-There are nine valid categories, listed alphabetically:
-
-- `agents` -- behavioral rules and conventions for AI agents on ALCF systems
-- `ai-tools` -- AI-related tooling, APIs, and inference infrastructure
-- `containers` -- container building, conversion, and execution
-- `iri` -- Integrated Research Infrastructure services and APIs
-- `jobs` -- PBS job submission, scheduling, monitoring, and templates
-- `networking` -- SSH access, tunneling, proxy configuration
-- `software` -- modules, frameworks, compilers, and package installation
-- `storage` -- file systems, data transfer, and storage best practices
-- `systems` -- hardware overviews, architecture, and system-specific configuration
+- `agents` — behavioral rules and conventions for AI agents on ALCF systems
+- `ai-tools` — AI-related tooling, APIs, and inference infrastructure
+- `containers` — container building, conversion, and execution
+- `iri` — Integrated Research Infrastructure services and APIs
+- `jobs` — PBS job submission, scheduling, monitoring, and templates
+- `networking` — SSH access, tunneling, and proxy configuration
+- `software` — modules, frameworks, compilers, and package installation
+- `storage` — filesystems, data transfer, and storage best practices
+- `systems` — hardware overviews, architecture, and system-specific configuration
 
 ### Valid `systems` values
 
-- `aurora` -- Intel GPU (Ponte Vecchio) supercomputer
-- `polaris` -- NVIDIA A100 GPU supercomputer
-- `crux` -- AMD EPYC Rome CPU-only HPE Cray EX system
-- `all` -- use only if the skill genuinely applies to every ALCF system identically
-
----
+- `aurora` — Intel GPU supercomputer
+- `polaris` — NVIDIA A100 GPU supercomputer
+- `crux` — AMD EPYC CPU-only HPE Cray EX system
+- `all` — use only when the guidance genuinely applies to every ALCF system
 
 ## Tag Conventions
 
-- Use **lowercase, hyphenated** terms (e.g., `pbs-job`, `ssh-tunnel`, `pytorch`).
-- **Prefer existing tags** over creating new ones. Check `skills.yaml` for the current tag vocabulary before introducing a new tag.
-- At minimum, include the category name and the primary technology or concept as tags.
-- Tags drive agent filtering -- be specific enough that an agent can decide whether to load the skill based on tags alone.
+- Use lowercase, hyphenated terms such as `pbs-job`, `ssh-tunnel`, or `pytorch`.
+- Prefer existing tags over creating new ones. Check `skills.yaml` for the
+  current vocabulary before introducing a tag.
+- Use specific technology and concept tags. `category` is already a separate
+  registry field, so repeating it as a tag is optional.
+- Tags drive agent filtering; choose terms an agent can use to decide whether to
+  load the skill.
 
----
+## Required Body Structure
 
-## Body Structure
+Every skill must contain these exact level-two headings, in this order:
 
-Every skill file must include the following sections, in order. Agents expect all six
-sections to be present; do not omit any of them, even if a section only says "None."
+1. `## Purpose`
+2. `## Prerequisites`
+3. `## Key Facts`
+4. `## Examples`
+5. `## Common Pitfalls`
+6. `## See Also`
 
-### Purpose
+Additional sections and level-three subsections are allowed. Use concrete,
+runnable examples where possible and specify code-block languages. Label
+templates and documentation-derived or unverified procedures explicitly; do not
+invent expected output or performance results.
 
-Expand on the frontmatter description. Explain what problem the skill solves and what
-an agent learns by loading it.
-
-### Prerequisites
-
-List any other skills, access requirements, or system state that must be in place.
-
-### Key Facts
-
-Bullet list of the most critical, agent-actionable facts. Each bullet should be one to
-two sentences. This section should work as a standalone quick reference.
-
-### Examples
-
-Concrete, runnable examples with expected output where possible. Code blocks must
-specify the shell or language.
-
-### Common Pitfalls
-
-What typically goes wrong and why. Use the format: "if you see X, it means Y, do Z."
-
-### See Also
-
-Links to related skills (use relative paths) and canonical ALCF documentation URLs.
-
----
+Relative Markdown links and inline-code references ending in `.md` must resolve
+to a file inside the repository. Repo-root-relative inline-code paths are
+accepted. External URL reachability and live ALCF command behavior are not
+verified by the offline test suite. Fenced code blocks are excluded from
+required-section and relative-link validation so examples cannot satisfy or
+break those checks.
 
 ## Accuracy Standard
 
-- Include a `last_verified` date that you can stand behind. This should be a `YYYY-MM`
-  string representing when you last confirmed the content is accurate on an actual ALCF
-  system.
-- The registry builder flags any skill with a `last_verified` date older than 180 days
-  as stale. Plan to re-verify periodically.
-- If you are unsure about any detail, note the uncertainty explicitly in the
-  **Common Pitfalls** section rather than omitting the information.
+- `last_verified` records when you last confirmed the content on an actual ALCF
+  system. Reviewing documentation alone does not advance this date.
+- The builder warns when `last_verified` is more than 180 days old. Use
+  `--warn-stale-days N` to change the threshold.
+- Generated files do not embed a stale boolean or wall-clock timestamp. Agents
+  must compare `last_verified` with the current date and re-verify old guidance.
+- If a detail is uncertain, label it explicitly in the skill rather than
+  presenting it as verified fact.
+- Live scheduler state and current facility documentation override snapshots in
+  a skill.
 
----
+## Fail-Closed Validation
+
+The builder exits nonzero before writing either generated file when it finds:
+
+- missing required fields or sections;
+- an invalid category, system, or tag;
+- scalar values where `systems` or `tags` require lists;
+- duplicate titles;
+- broken or escaping relative skill links;
+- malformed or future `last_verified` dates.
+
+`--check` performs the same validation and compares `skills.yaml` and `INDEX.md`
+with the deterministic generated content without writing files. CI runs both the
+unit tests and this check.
 
 ## Pre-commit Hook Installation
 
-Install the pre-commit hook to automatically rebuild the registry before each commit:
+Use Git's worktree-aware path resolution so installation also works from a
+linked worktree:
 
 ```bash
-cp .github/hooks/pre-commit .git/hooks/pre-commit
-chmod +x .git/hooks/pre-commit
+hook=$(git rev-parse --git-path hooks/pre-commit)
+mkdir -p "$(dirname "$hook")"
+cp .github/hooks/pre-commit "$hook"
+chmod +x "$hook"
 ```
 
-Once installed, the hook runs `python scripts/build_registry.py` and stages the
-updated `skills.yaml` and `INDEX.md` automatically.
-
----
+The hook runs the unit tests, rebuilds the registry, and stages `skills.yaml`
+and `INDEX.md`. A test or validation failure stops the commit.
 
 ## PR Checklist
 
-Before opening a pull request, verify the following:
-
-- [ ] **Frontmatter complete** -- all required fields are present and valid.
-- [ ] **Registry rebuilt and committed** -- ran `python scripts/build_registry.py` and
-      committed the updated `skills.yaml` and `INDEX.md`.
-- [ ] **No stale warnings introduced** -- your new skill has a current `last_verified`
-      date and the builder produces no new warnings.
-- [ ] **Examples tested on actual system** -- all commands and code examples have been
-      verified on the target ALCF system (Aurora, Polaris, or both).
-- [ ] **Body sections complete** -- all six required sections (Purpose, Prerequisites,
-      Key Facts, Examples, Common Pitfalls, See Also) are present.
-- [ ] **Tags reviewed** -- you checked `skills.yaml` for existing tags before creating
-      new ones.
+- [ ] Required frontmatter and all six body sections are complete.
+- [ ] `python -m unittest discover -s tests -v` passes.
+- [ ] `python scripts/build_registry.py` regenerated both output files.
+- [ ] `python scripts/build_registry.py --check` passes.
+- [ ] Relative skill links resolve and external claims have canonical sources.
+- [ ] Examples use placeholders rather than private paths or shared accounts.
+- [ ] Live-tested claims identify the system and date; unverified procedures are
+      labeled as such.
+- [ ] No credentials, tokens, or fabricated expected outputs were added.
+- [ ] New stale warnings are explained or resolved by real re-verification.

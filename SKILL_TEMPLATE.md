@@ -3,7 +3,7 @@
 title: "Short, Specific Skill Title"
 category: systems          # systems | software | containers | jobs | storage | networking | ai-tools | iri | agents
 systems:
-  - aurora                 # aurora | polaris | all
+  - aurora                 # aurora | polaris | crux | all
 tags:
   - example-tag
 description: >
@@ -42,7 +42,7 @@ qsub -A my_project -q prod -l select=2 job.sh
 ```
 
 Expected output:
-```
+```text
 12345.polaris-pbs-01.hsn.cm.polaris.alcf.anl.gov
 ```
 

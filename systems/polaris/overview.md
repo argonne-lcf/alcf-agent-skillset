@@ -44,8 +44,8 @@ System overview for agents planning work on Polaris. Provides hardware specs, qu
 
 | Queue | Nodes | Walltime | Notes |
 |-------|-------|----------|-------|
-| debug | 1-2 | 5min-1hr | Max 1 job/user |
-| debug-scaling | 1-10 | 5min-1hr | Max 1 job/user |
+| debug | 1-2 | 5min-1hr | Max 1 job running/accruing/queued per user |
+| debug-scaling | 1-10 | 5min-1hr | Max 1 job running/accruing/queued per user |
 | prod (routes to small/medium/large) | 10-496 | 5min-24hr | small: 10-24/3h, medium: 25-99/6h, large: 100-496/24h |
 | preemptable | 1-10 | 5min-72hr | Can be killed without warning by demand queue; use `-r y` for rerunnable. Max 20 jobs running/accruing/queued per project |
 | capacity | 1-4 | 5min-7d | Max 32 nodes total. Max 2 jobs queued or running, 1 running per user |
@@ -86,7 +86,7 @@ module load conda
 
 ## See Also
 
-- `../containers/polaris-container-build.md` — Building containers for Polaris
-- `../containers/polaris-container-run.md` — Running containers on Polaris
-- `../software/frameworks/pytorch-ddp-polaris.md` — PyTorch DDP training
+- `../../containers/polaris-container-build.md` — Building containers for Polaris
+- `../../containers/polaris-container-run.md` — Running containers on Polaris
+- `../../software/frameworks/pytorch-ddp-polaris.md` — PyTorch DDP training
 - https://docs.alcf.anl.gov/polaris/getting-started/ — Official Polaris documentation

@@ -35,7 +35,7 @@ None — load this skill first in any ALCF interaction.
 ### Job Submission Courtesy
 
 - Check queue status before submitting: `qstat -u $USER`
-- Debug queues are limited to very few jobs per user. On Aurora, `debug` and `debug-scaling` allow 1 running plus 1 queued job per user, and a job held on a dependency counts as queued. Check the limits on any system with `qstat -Qf <queue>`.
+- Debug queues are limited to very few jobs per user. On Aurora, `debug` and `debug-scaling` allow max 1 job running/accruing/queued per user, including jobs held on dependencies. Check the limits on any system with `qstat -Qf <queue>`.
 - Do not submit more than a reasonable number of jobs without reviewing queue status.
 - Bundle many short runs (parameter sweeps, test matrices) into one job that runs them in sequence, rather than submitting one job per run.
 
@@ -101,7 +101,7 @@ time.sleep(5)   # let output files settle before reading
 
 ## Common Pitfalls
 
-- Exceeding the debug queue's per-user job limit gets the submission rejected. In Aurora's `debug` queue (and `debug-scaling`, which has the same limit), the rejection comes on a second *queued* job: you can queue one job while another runs. In these queues a job held by `-W depend` counts as queued, so a dependency chain must be submitted one link at a time. Other queues have different limits; check them with `qstat -Qf <queue>`.
+- Exceeding the debug queue's per-user job limit gets the submission rejected. Aurora's `debug` and `debug-scaling` queues allow max 1 job running/accruing/queued per user; a job held by `-W depend` counts toward the limit. Submit a dependency chain one link at a time and wait for the previous job to leave the queue. Other queues have different limits; check them with `qstat -Qf <queue>`.
 - Polling `qstat` in a tight loop overloads the shared scheduler. Poll every 5 minutes and watch output files in between.
 - Running GPU builds on login nodes — fails (no GPUs), wastes time.
 - Writing large files to home directory — hits 50 GB quota.

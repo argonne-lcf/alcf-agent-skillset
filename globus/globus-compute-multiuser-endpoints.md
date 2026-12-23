@@ -51,14 +51,16 @@ and per-worker GPU binding, see `alcf-globus-compute-multi-node`.
 
 ## Key Facts
 
-- **Endpoint UUIDs (as of 2026-06):**
+- **Endpoint UUIDs (cross-checked against ALCF documentation in 2026-12):**
   - Polaris: `9a947ba5-f537-4681-acf3-cc66485aadec`
-  - Crux:    `d01d0c83-e570-4977-9170-1b8f2316e7c6`
+  - Crux:    `fd8b54bb-9452-411d-8e3a-09408156a886`
 - **Auth:** either `alcf-tokens` (`alcf-tokens login globus-compute`, then
   build a `Client` from `get_service_authorizer("globus-compute")`) or the
   SDK's own tokens in `~/.globus_compute/`. No IRI involvement.
 - **Required `user_endpoint_config` keys:** `queue`, `account`. Everything
   else is optional and falls back to template defaults.
+- Set `account` to an allocation you are authorized to use; examples use
+  `<project>` as a placeholder rather than assuming a shared internal project.
 - **`additionalProperties: true`** on the schema — unknown keys (e.g.
   `walltime`, `nodes_per_block`, `scheduler_options`, `max_blocks`) pass
   validation and reach the template; the template only substitutes the
@@ -141,7 +143,7 @@ gcc = Client(authorizer=get_service_authorizer("globus-compute"))
 with Executor(
     endpoint_id=POLARIS,
     client=gcc,                          # <-- pass the alcf-tokens-backed client
-    user_endpoint_config={"account": "datascience", "queue": "debug"},
+    user_endpoint_config={"account": "<project>", "queue": "debug"},
     serializer=ComputeSerializer(strategy_code=CombinedCode()),
 ) as gce:
     print(gce.submit(hello).result(timeout=900))
@@ -183,13 +185,13 @@ from globus_compute_sdk import Executor
 from globus_compute_sdk.serialize import ComputeSerializer, CombinedCode
 
 POLARIS = "9a947ba5-f537-4681-acf3-cc66485aadec"
-CRUX    = "d01d0c83-e570-4977-9170-1b8f2316e7c6"
+CRUX    = "fd8b54bb-9452-411d-8e3a-09408156a886"
 
 def hello():
     import socket
     return f"hello from {socket.gethostname()}"
 
-config = {"account": "datascience", "queue": "debug"}
+config = {"account": "<project>", "queue": "debug"}
 
 with Executor(
     endpoint_id=POLARIS,
@@ -210,7 +212,7 @@ idle endpoint pays PBS queue wait.
 
 ```python
 config = {
-    "account": "datascience",
+    "account": "<project>",
     "queue":   "debug",
     "worker_init": (
         'export TMPDIR=/tmp; '
@@ -262,3 +264,4 @@ agent venv PATH export or the worker won't find its own Python.
 - `../systems/polaris/overview.md` / `../systems/crux/overview.md`
 - https://globus-compute.readthedocs.io/en/latest/endpoints/multi_user.html
 - https://globus-compute.readthedocs.io/en/latest/sdk/executor_user_guide.html
+- https://docs.alcf.anl.gov/services/globus-compute/ — authoritative ALCF endpoint UUIDs

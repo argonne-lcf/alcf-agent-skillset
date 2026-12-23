@@ -47,12 +47,12 @@ def remote_bash(cmd, cwd=None, timeout=300):
 
 from globus_compute_sdk import Executor, Client
 from globus_compute_sdk.serialize import ComputeSerializer, CombinedCode
-from typer import Typer
+from typer import Option, Typer
 import sys
 
 EP_MAP = {
     "polaris": "9a947ba5-f537-4681-acf3-cc66485aadec",
-    "crux": "d01d0c83-e570-4977-9170-1b8f2316e7c6",
+    "crux": "fd8b54bb-9452-411d-8e3a-09408156a886",
 }
 
 from enum import Enum
@@ -71,7 +71,7 @@ def main(
     command: str,
     cwd: str  | None = None,
     timeout: int = 300,
-    account: str = "datascience", 
+    account: str = Option(..., "--account", help="ALCF project account (required)"),
     queue: str = "debug", 
     venv: str = "/opt/globus-compute-agent/venv-py313", 
     endpoint: Endpoint = "polaris",
