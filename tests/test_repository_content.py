@@ -23,6 +23,18 @@ class RepositoryContentTests(unittest.TestCase):
         self.assertNotIn("1025-1919", overview)
         self.assertNotIn("1920-10624", overview)
 
+    def test_aurora_capacity_limit_discrepancy_is_explicit(self):
+        # Live qstat -Qf capacity checked 2026-12-23, plus the current ALCF guide:
+        # https://docs.alcf.anl.gov/aurora/running-jobs-aurora/
+        overview = self.read("systems/aurora/overview.md")
+        normalized = " ".join(overview.split())
+
+        self.assertIn("max_run = 2", normalized)
+        self.assertIn("max_queued = 5", normalized)
+        self.assertIn("Max 5 jobs queued or running, 2 jobs running per user", normalized)
+        self.assertIn("Do not infer a combined total", normalized)
+        self.assertIn("confirm the combined-limit semantics with ALCF", normalized)
+
     def test_remote_bash_docs_use_the_corrected_crux_endpoint(self):
         old_uuid = "d01d0c83-e570-4977-9170-1b8f2316e7c6"
         new_uuid = "fd8b54bb-9452-411d-8e3a-09408156a886"
