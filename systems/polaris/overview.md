@@ -47,8 +47,8 @@ System overview for agents planning work on Polaris. Provides hardware specs, qu
 | debug | 1-2 | 5min-1hr | Max 1 job/user |
 | debug-scaling | 1-10 | 5min-1hr | Max 1 job/user |
 | prod (routes to small/medium/large) | 10-496 | 5min-24hr | small: 10-24/3h, medium: 25-99/6h, large: 100-496/24h |
-| preemptable | 1-10 | 5min-72hr | Can be killed without warning by demand queue; use `-r y` for rerunnable |
-| capacity | 1-4 | 5min-7d | Max 32 nodes total, max 2 queued, max 1 running |
+| preemptable | 1-10 | 5min-72hr | Can be killed without warning by demand queue; use `-r y` for rerunnable. Max 20 jobs running/accruing/queued per project |
+| capacity | 1-4 | 5min-7d | Max 32 nodes total. Max 2 jobs queued or running, 1 running per user |
 
 - Global limits: 10 jobs running/accruing per project, 100 queued.
 - Recommended max job size: 476-486 nodes (larger may queue indefinitely due to downed nodes).

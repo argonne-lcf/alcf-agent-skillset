@@ -47,12 +47,12 @@ System overview for agents planning work on Crux. Provides hardware specs, queue
 
 | Queue | Nodes | Walltime | Notes |
 |-------|-------|----------|-------|
-| debug | 1-8 | 5min-2hr | 8-node jobs are exclusive |
-| workq-route → workq | 1-184 | 5min-24hr | Routing queue. workq: 20 jobs queued/running per project, 10 running |
+| debug | 1-4 | 5min-2hr | Max 1 job running and 1 queued per user; at most 8 nodes in use across all debug jobs |
+| workq-route → workq | 1-176 | 5min-24hr | Routing queue. workq: 20 jobs queued/running per project, 10 running |
 | preemptable | 1-10 | 5min-72hr | Killable without warning when demand jobs arrive. Max 20 jobs running/accruing/queued per project. Use `#PBS -r y` to make jobs rerunnable |
 | demand | 1-64 | 5min-1hr | By request only — email support@alcf.anl.gov |
 
-- `workq-route` is the routing queue that lands jobs in the `workq` execution queue (cap: 184 nodes, 24 hr).
+- `workq-route` is the routing queue that lands jobs in the `workq` execution queue (cap: 176 nodes, 24 hr).
 - Per-project limit on `workq-route`: 100 jobs max.
 - Job submission requires the `select=N:system=crux` resource string and a `filesystems` flag (e.g. `-l filesystems=home:eagle`).
 - `place=scatter` distributes ranks across nodes; common for MPI jobs.
