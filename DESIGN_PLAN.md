@@ -1,9 +1,5 @@
 # ALCF Agent Skills Repository — Build Plan
 
-> **Historical document:** this is the initial design, not the current enforced
-> contract. See `CONTRIBUTING.md` and `scripts/build_registry.py` for current
-> validation, generation, and verification behavior.
-
 ## Overview
 
 Build a GitHub repository called `alcf-agent-skills` that serves as a structured, machine-readable

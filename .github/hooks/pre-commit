@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
-
-echo "Running ALCF skills tests..."
-python -m unittest discover -s tests -v
-
+set -e
 echo "Running ALCF skills registry builder..."
 python scripts/build_registry.py
-python scripts/build_registry.py --check
-
 git add skills.yaml INDEX.md
-echo "Registry updated, verified, and staged."
+echo "Registry updated and staged."

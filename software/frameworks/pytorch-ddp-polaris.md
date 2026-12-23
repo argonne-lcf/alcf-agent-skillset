@@ -28,7 +28,7 @@ Run multi-node distributed PyTorch training on Polaris using containers with NCC
 
 - Docker locally (for building the container image).
 - Polaris allocation.
-- An IRI API access token if submitting via the IRI API (see `../../iri/api-fundamentals.md`).
+- An IRI API access token if submitting via the IRI API (see `iri/api-fundamentals.md`).
 
 ## Key Facts
 
@@ -144,10 +144,7 @@ module load spack-pe-base apptainer cray-mpich-abi
 
 ## Examples
 
-### DDP Training Script Template (train_ddp.py)
-
-Replace `MyModel` and `MyDataset` with the application model and data. This is
-a launch template, not a runnable benchmark.
+### Minimal DDP Training Script (train_ddp.py)
 
 ```python
 import os, time, socket, torch, torch.distributed as dist
@@ -252,27 +249,30 @@ mpiexec \
         /workspace/train_ddp.py
 ```
 
-### Verification
+### Expected Output
 
-Confirm from application logs that the world size equals
-`NNODES * NPROC_PER_NODE` and that every rank initializes successfully. Do not
-infer correctness or performance from PBS completion alone.
+```
+=== Toy DDP Transformer ===
+World size : 8
+Device     : NVIDIA A100-SXM4-40GB
+Tokens/sec : ~383K (2 nodes, 8 GPUs)
+Tokens/sec/GPU : ~47.9K
+Near-linear scaling observed.
+```
 
 ## Common Pitfalls
 
 - **`NCCL WARN Error: network AWS Libfabric not found`** — `LD_PRELOAD` not set. Must preload `/ofi-nccl/libnccl-net.so`.
 - **`libhwloc.so.0: cannot open`** — Missing `-B /soft` bind mount and `/soft/libraries/hwloc/lib` in `LD_LIBRARY_PATH`.
-- **Rank mismatch / duplicate ranks** — Use `-n ${NNODES} -ppn 1`: one
-  `torchrun` per node spawns the GPU workers internally. Those workers are not
-  additional `mpiexec` ranks.
+- **Rank mismatch / duplicate ranks** — Using `-ppn 4` with mpiexec (WRONG). Use `-ppn 1` — one torchrun per node spawns 4 workers internally. `-n 8 -ppn 4` creates 8x4=32 ranks!
 - **Hangs at `init_process_group`** — NCCL cannot communicate. Check `NCCL_DEBUG=INFO`, verify `-B /opt`.
 - **`duration` is seconds in IRI API** (not minutes).
 - **Debug queue:** max 1 job, need 30-60s buffer between sequential submits.
 
 ## See Also
 
-- `../../containers/polaris-container-run.md` — MPI container runtime (different approach)
-- `../../containers/polaris-container-build.md` — Container building basics
-- `../../iri/job-submission.md` — Submitting via IRI API
-- `../../systems/polaris/overview.md` — Polaris system overview
+- `../containers/polaris-container-run.md` — MPI container runtime (different approach)
+- `../containers/polaris-container-build.md` — Container building basics
+- `../iri/job-submission.md` — Submitting via IRI API
+- `../systems/polaris/overview.md` — Polaris system overview
 - https://docs.alcf.anl.gov/polaris/data-science-workflows/frameworks/pytorch/

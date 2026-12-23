@@ -9,15 +9,13 @@ description: >
   Compute, using the wrapper script `remote-bash/remote_bash.py` in the repo.
   Use when the user wants to execute something on an ALCF system without going
   through the IRI API — typically for short interactive-style runs, env probes,
-  or driving an existing analysis script. For submit/poll/fetch semantics, use
-  the IRI job-submission skill. This submits via Globus Compute, which queues a
-  PBS job under the hood and waits synchronously for stdout/stderr.
+  or driving an existing analysis script. NOT a replacement for alcf-iri-job:
+  this submits via Globus Compute, which queues a PBS job under the hood and
+  waits synchronously for stdout/stderr.
 last_verified: "2026-09"
 ---
 
 # alcf-remote-bash — Run bash on an ALCF endpoint via Globus Compute
-
-## Purpose
 
 `remote-bash/remote_bash.py` is a small typer CLI that submits a
 `subprocess.run(["bash","-c", cmd])` call to a registered Globus Compute
@@ -25,23 +23,7 @@ endpoint on Polaris / Crux and prints the returned
 `{exit_code, stdout, stderr}` dict back to your terminal.
 
 The script's shebang is `uv run --script`, so it self-installs its deps
-(`globus-compute-sdk`, `typer`, `alcf-tokens`) into a uv cache on first run.
-
-## Prerequisites
-
-- `uv`, or a Python environment containing the inline script dependencies.
-- An ALCF allocation and Globus Compute authentication available to your user.
-- An authorized project account and queue for the target system. `--account` is
-  required; never assume access to another user's or an internal shared project.
-
-## Key Facts
-
-- Each invocation can consume a PBS queue slot and blocks until the remote
-  command finishes or the local future times out.
-- The result contains `exit_code`, `stdout`, and `stderr`; output files remain
-  on the remote filesystem.
-- The remote command runs under non-login `bash -c`; include module or
-  environment setup in the command or endpoint `worker_init`.
+(`globus-compute-sdk`, `typer`) into a uv cache on first run.
 
 ## When to use
 
@@ -52,7 +34,7 @@ The script's shebang is `uv run --script`, so it self-installs its deps
   scripts that finish in well under the timeout.
 - Driving an already-set-up analysis pipeline that just needs to be invoked.
 
-Prefer the IRI job-submission skill instead when:
+Prefer `alcf-iri-job` instead when:
 - The user explicitly says "IRI API" or wants the JobSpec path.
 - The work is long-running and you'd rather queue + poll than block.
 - You need to retrieve a file that wasn't already produced via stdout
@@ -119,10 +101,10 @@ run any `remote_bash.py` call in a real terminal once to refresh the
 
 ## Invocation
 
-```bash
+```
 uv run ./remote-bash/remote_bash.py \
   --endpoint <polaris|crux> \
-  --account  <project>          # required; use your authorized project
+  --account  <project>          # default: datascience
   --queue    <queue>            # default: debug
   --cwd      <remote_dir>       # optional; defaults to endpoint's home
   --timeout  <seconds>          # default: 300; killed remotely after this
@@ -135,7 +117,7 @@ Endpoint IDs are hardcoded in the script (`EP_MAP`):
 | name    | uuid                                       |
 |---------|--------------------------------------------|
 | polaris | 9a947ba5-f537-4681-acf3-cc66485aadec       |
-| crux    | fd8b54bb-9452-411d-8e3a-09408156a886       |
+| crux    | d01d0c83-e570-4977-9170-1b8f2316e7c6       |
 
 ## What it returns
 
@@ -153,7 +135,7 @@ single-quoted Python style.
 Whatever you pass becomes the argument to `bash -c` *on the remote*. That
 means:
 
-- The IRI/PBS GraphQL pitfalls from the IRI job-submission skill do **not** apply here —
+- The IRI/PBS GraphQL pitfalls from `alcf-iri-job` do **not** apply here —
   Globus Compute pickles the string and sends it intact, so `|`, `"`, `\n`,
   heredocs, escapes all survive. Write normal bash.
 - The shell that runs `cmd` is a non-login `bash -c` (no `-l`), so
@@ -164,25 +146,7 @@ means:
   (the `--venv` flag controls that — points at a conda env that the
   endpoint activates before running user code).
 
-## Examples
-
-### Single-line hostname
-
-```bash
-uv run ./remote-bash/remote_bash.py \
-  --endpoint polaris --account '<project>' --queue debug \
-  "hostname && date"
-```
-
-### Environment probe
-
-```bash
-uv run ./remote-bash/remote_bash.py \
-  --endpoint polaris --account '<project>' --queue debug --timeout 600 \
-  "module use /soft/modulefiles && module avail && which python"
-```
-
-## Common Pitfalls
+## Gotchas
 
 - **Timeout**: the `--timeout` is enforced both inside the remote
   `subprocess.run` and as `future.result(timeout=timeout+10)` locally. If
@@ -217,19 +181,48 @@ uv run ./remote-bash/remote_bash.py \
 4. Parse the printed dict, show `stdout` (and `stderr` if non-empty) to
    the user, and report the exit code.
 
+## Example — single-line hostname
+
+```
+uv run ./remote-bash/remote_bash.py \
+  --endpoint polaris --account datascience --queue debug \
+  "hostname && date"
+```
+
+## Example — env probe with module load
+
+```
+uv run ./remote-bash/remote_bash.py \
+  --endpoint polaris --queue debug --timeout 600 \
+  "module use /soft/modulefiles && module load conda && \
+   source /eagle/Auriga/csimpson/setup_polaris.sh && \
+   export LD_LIBRARY_PATH=/eagle/Auriga/bin/lib:\$LD_LIBRARY_PATH && \
+   python -c 'import gadget; print(gadget.__file__)'"
+```
+
+## Example — running a non-trivial Python script
+
+Heredocs work over Globus Compute (unlike IRI), but for scripts longer than
+a few lines it's still cleaner to stage the script locally, base64-encode
+it into the command, decode it remote-side, and run it:
+
+```
+PY_B64=$(base64 -i local_script.py | tr -d '\n')
+uv run ./remote-bash/remote_bash.py \
+  --endpoint crux --queue debug --timeout 1500 \
+  "module use /soft/modulefiles && module load conda && \
+   source /eagle/Auriga/csimpson/setup_polaris.sh && \
+   export LD_LIBRARY_PATH=/eagle/Auriga/bin/lib:\$LD_LIBRARY_PATH && \
+   echo '$PY_B64' | base64 -d > /tmp/run.py && python /tmp/run.py"
+```
+
 ## What NOT to do
 
 - Don't poll a long job with repeated `remote_bash` calls — each one is a
   fresh PBS submit. If you need to wait on something, do the wait inside
   the bash command (`while ...; do sleep 30; done`) and bump `--timeout`.
 - Don't use this for jobs that don't fit in a single node / queue slot —
-  for multi-node MPI or long allocations, use the IRI job-submission skill instead.
+  for multi-node MPI or long allocations, write an IRI JobSpec via
+  `alcf-iri-job` instead.
 - Don't paste secrets into the `cmd` string — it's serialized through
   Globus Compute and lands in worker logs.
-
-## See Also
-
-- [Facility multiuser Globus Compute endpoints](../globus/globus-compute-multiuser-endpoints.md)
-- [ALCF Tokens](../software/alcf-tokens.md)
-- [IRI Job Submission](../iri/job-submission.md)
-- [Official ALCF Globus Compute documentation](https://docs.alcf.anl.gov/services/globus-compute/)

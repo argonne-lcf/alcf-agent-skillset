@@ -17,11 +17,6 @@ last_verified: "2026-06"
 
 # alcf-globus-compute-multi-node — multi-node fan-out, blocks, GPU caveats
 
-## Purpose
-
-Load this after the facility-endpoint skill when a workload needs multiple nodes,
-multiple PBS blocks, or explicit reasoning about worker placement and GPU binding.
-
 This skill builds on `alcf-globus-compute-multiuser-endpoints` (load that
 first for the schema, template defaults, auth, and basic invocation). It
 covers what you need to add or know once a workload outgrows a single node.
@@ -50,9 +45,7 @@ covers what you need to add or know once a workload outgrows a single node.
   worker pool. Do per-worker GPU pinning inside your task function.
 - **Crux has no GPUs.** GPU binding is N/A.
 
-## Examples
-
-### Distributing workers across nodes
+## Distributing workers across nodes
 
 Parsl's `PBSProProvider` always renders `select=N:ncpus=1:system=<machine>`
 in the submit script. Those small `ncpus=1` chunks are free to pack onto a
@@ -72,7 +65,7 @@ Working config (Polaris or Crux — swap the endpoint UUID):
 
 ```python
 config = {
-    "account":          "<project>",
+    "account":          "datascience",
     "queue":            "debug",
     "nodes_per_block":  2,
     "max_workers_per_node": 4,
