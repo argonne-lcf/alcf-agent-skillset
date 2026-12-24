@@ -67,6 +67,29 @@ class LustreSkillTests(unittest.TestCase):
         for citation in ("[1]", "[2]", "[7]", "[8]"):
             self.assertIn(citation, content)
 
+    def test_shared_filesystem_etiquette_is_colocated(self):
+        content = self.read_skill()
+        frontmatter = content.split("---", 2)[1]
+        self.assertIn("shared-filesystem etiquette", frontmatter)
+        self.assertIn("metadata-server load", frontmatter)
+        self.assertIn("### Shared-filesystem etiquette", content)
+        etiquette = content.split("### Shared-filesystem etiquette", 1)[1].split("\n## Examples", 1)[0]
+        normalized = " ".join(etiquette.lower().replace("`", "").split())
+        for phrase in (
+            "ls -r /",
+            "find /",
+            "du /",
+            "plain ls / is not inherently prohibited",
+            "metadata storms",
+            "copper",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
+        for citation in ("[9]", "[11]", "[12]"):
+            self.assertIn(citation, etiquette)
+        self.assertNotIn("../agents/etiquette.md", content)
+
     def test_registry_contains_one_lustre_entry(self):
         registry = (REPO_ROOT / "skills.yaml").read_text(encoding="utf-8")
         index = (REPO_ROOT / "INDEX.md").read_text(encoding="utf-8")
@@ -78,6 +101,10 @@ class LustreSkillTests(unittest.TestCase):
         self.assertEqual(declared_count, actual_count)
         self.assertIn(f"Skills: {declared_count}", index)
         self.assertIn("(storage/lustre-best-practices.md)", index)
+        entry_block = registry.split(entry, 1)[1].split("\n  - title:", 1)[0]
+        self.assertIn("shared-filesystem etiquette", entry_block)
+        self.assertIn("metadata-server load", entry_block)
+        self.assertIn("shared-filesystem etiquette", index)
 
 
 if __name__ == "__main__":

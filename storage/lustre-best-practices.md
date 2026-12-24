@@ -4,8 +4,9 @@ category: storage
 systems: [aurora, polaris, crux]
 tags: [storage, lustre, lfs, quota, striping, filesystem, eagle, flare]
 description: >
-  Inspect ALCF Lustre quotas, space usage, OST status, and file striping.
-  Load before large writes or when choosing Lustre layout settings.
+  Use shared-filesystem etiquette to limit metadata-server load while inspecting
+  ALCF Lustre quotas, space usage, OST status, and striping. Load before large
+  writes, broad directory scans, or layout changes.
 last_verified: "2026-12"
 alcf_docs_url: "https://docs.alcf.anl.gov/data-management/filesystem-and-storage/"
 ---
@@ -13,8 +14,9 @@ alcf_docs_url: "https://docs.alcf.anl.gov/data-management/filesystem-and-storage
 ## Purpose
 
 Use this skill to inspect ALCF Lustre quotas, space usage, OST status, and file
-striping before large writes or layout changes. It covers basic commands documented
-by ALCF, not a workload-specific performance tuning study.[1][8]
+striping before large writes, broad directory scans, or layout changes. It covers
+basic ALCF commands and shared-filesystem precautions derived from ALCF guidance,
+not a workload-specific performance tuning study.[1][8][9]
 
 ## Prerequisites
 
@@ -45,6 +47,24 @@ by ALCF, not a workload-specific performance tuning study.[1][8]
   file-per-process workloads often suit defaults. Benchmark rather than maximizing
   stripe count blindly.[7]
 
+### Shared-filesystem etiquette
+
+- ALCF training describes MDSes as maintaining filesystem namespace and key file
+  metadata, and asks users to maximize system efficiency.[9] As a shared-system
+  precaution, use the narrowest path that answers your question and avoid
+  unnecessary broad or recursive scans such as `ls -R /`, `find /`, and `du /`.
+  Plain `ls /` is not inherently prohibited; risk depends on directory size and
+  whether the operation is recursive.
+- The `du` example below scans every entry in the current directory.[2] As a
+  precaution, run it only when needed, not routinely on large project roots.
+- Aurora probes produced extensive output for directory `getstripe`; as a
+  precaution, target a specific file or use `lfs getstripe -d` or `-c -S` instead
+  of inspecting a large directory.
+- On Aurora, avoid having every rank hit Lustre independently during repeated
+  read-mostly startup. ALCF documents Copper as a read-only cooperative cache
+  that reduces redundant metadata/data traffic.[11] For many tiny files, ALCF's
+  Data Mover guide specifically describes reducing **metadata storms**.[12]
+
 ## Examples
 
 ### Check quotas and directory usage
@@ -53,11 +73,12 @@ by ALCF, not a workload-specific performance tuning study.[1][8]
 myquota
 myprojectquotas
 
-# Run from the intended home directory; large trees can take time to scan.
+# Scan only when needed; this reads every entry in the current directory.
 du -chs * .[^.]* | sort -hr
 ```
 
-These quota and usage commands are given in ALCF's Disk Quota guide.[2]
+These quota and usage commands are given in ALCF's Disk Quota guide.[2] As a
+precaution, avoid running the `du` scan routinely on large shared roots.
 
 ### Check space and OST status
 
@@ -107,6 +128,8 @@ shared roots or existing data directories unless replacement is intended.[7][8]
   entries or used recursive output. Target a specific file, use
   `lfs getstripe -d <directory>` for the directory default, or use
   `lfs getstripe -c -S <file>` for only count and size.
+- As a precaution, if you are about to run `ls -R /`, `find /`, or `du /` on a
+  shared root, stop and narrow the path first.
 - If you need a different layout for an existing file, do not assume in-place
   re-striping is safe. Traditional ALCF guidance says to recreate the file in a
   directory with the desired default; current composite-layout operations require
@@ -132,3 +155,6 @@ shared roots or existing data directories unless replacement is intended.[7][8]
 [2] https://docs.alcf.anl.gov/data-management/filesystem-and-storage/disk-quota — ALCF Disk Quota
 [7] https://www.alcf.anl.gov/sites/default/files/2021-05/IO-optimization_mcpheeters.pdf — ALCF IO Optimization Training Slides
 [8] https://www.alcf.anl.gov/files/Zamora_Parallel_IO_Storage_Oct4_2018.pdf — ALCF Parallel IO and Storage Training
+[9] https://www.alcf.anl.gov/sites/default/files/2024-11/io-alcf-hpc-workshop-10_24.pdf — ALCF HPC Workshop File Systems 2024
+[11] https://docs.alcf.anl.gov/aurora/data-management/copper/copper — ALCF Copper Cooperative Cache
+[12] https://docs.alcf.anl.gov/aurora/data-management/moving_data_to_aurora/datamover — ALCF Data Mover
